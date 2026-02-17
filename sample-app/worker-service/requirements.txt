@@ -6,7 +6,7 @@ PyYAML==5.4
 Pillow==8.3.1
 cryptography==3.4.7
 paramiko==2.7.2
-urllib3==1.26.5
+urllib3==2.6.3
 numpy==1.21.0
 celery==5.1.2
 redis==3.5.3
