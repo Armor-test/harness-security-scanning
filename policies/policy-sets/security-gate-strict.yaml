@@ -1,0 +1,33 @@
+policySet:
+  name: Security Gate - Strict (Production)
+  identifier: security_gate_strict
+  description: >
+    Enforced on all production pipeline runs.
+    Blocks on Critical and High vulnerabilities, enforces CVE age policy,
+    caps total vulnerability count, and verifies all scans completed.
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  status: Enforced
+  entity_type: Pipeline
+  action: onrun
+  policies:
+    - name: Block Critical Vulnerabilities
+      identifier: block_critical_vulns
+      severity: error
+      rego_path: policies/rego/block-critical-vulns.rego
+    - name: Block High Vulnerabilities
+      identifier: block_high_vulns
+      severity: error
+      rego_path: policies/rego/block-high-vulns.rego
+    - name: CVE Age Policy
+      identifier: cve_age_policy
+      severity: error
+      rego_path: policies/rego/cve-age-policy.rego
+    - name: Max Vulnerability Count
+      identifier: max_vuln_count
+      severity: error
+      rego_path: policies/rego/max-vulnerability-count.rego
+    - name: Enforce Scan Completion
+      identifier: enforce_scan_completion
+      severity: error
+      rego_path: policies/rego/enforce-scan-completion.rego

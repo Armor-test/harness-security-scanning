@@ -1,0 +1,88 @@
+defaults:
+  org_id: default
+  fail_on_severity: high
+  build_infrastructure: cloud  # cloud | k8s
+
+pipeline_template: templates/pipeline-template.yaml.j2
+
+secrets:
+  - name: snyk_api_token
+    type: SecretText
+    description: Snyk API token for SCA and container scanning
+  - name: wiz_client_id
+    type: SecretText
+    description: Wiz client ID for authentication
+  - name: wiz_client_secret
+    type: SecretText
+    description: Wiz client secret for authentication
+  - name: dockerhub_username
+    type: SecretText
+    description: Docker Hub username
+  - name: dockerhub_access_token
+    type: SecretText
+    description: Docker Hub personal access token
+  - name: aws_access_key_id
+    type: SecretText
+    description: AWS access key for ECR
+  - name: aws_secret_access_key
+    type: SecretText
+    description: AWS secret key for ECR
+  - name: gcp_service_account_key
+    type: SecretFile
+    description: GCP service account JSON key for GAR
+  - name: harness_ar_username
+    type: SecretText
+    description: Harness Artifact Registry username
+  - name: harness_ar_token
+    type: SecretText
+    description: Harness Artifact Registry token
+  - name: github_username
+    type: SecretText
+    description: GitHub username for code checkout
+  - name: github_pat_token
+    type: SecretText
+    description: GitHub personal access token
+
+registries:
+  docker_hub:
+    type: DockerRegistry
+    url: https://registry.hub.docker.com/v2/
+    provider: DockerHub
+    username_secret: dockerhub_username
+    password_secret: dockerhub_access_token
+  ecr:
+    type: Aws
+    region: us-east-1
+    access_key_secret: aws_access_key_id
+    secret_key_secret: aws_secret_access_key
+  gar:
+    type: Gcp
+    host: us-docker.pkg.dev
+    service_account_secret: gcp_service_account_key
+  harness_ar:
+    type: DockerRegistry
+    url: https://pkg.harness.io/v2/
+    provider: Other
+    username_secret: harness_ar_username
+    password_secret: harness_ar_token
+
+policies:
+  strict:
+    path: policies/policy-sets/security-gate-strict.yaml
+    environments:
+      - production
+  standard:
+    path: policies/policy-sets/security-gate-standard.yaml
+    environments:
+      - staging
+  advisory:
+    path: policies/policy-sets/security-gate-advisory.yaml
+    environments:
+      - development
+
+scanners:
+  trivy: true
+  snyk_container: true
+  snyk_sca: true
+  owasp_dependency_check: true
+  wiz: false  # disabled by default, requires Wiz license

@@ -1,0 +1,18 @@
+connector:
+  name: Snyk
+  identifier: snyk_connector
+  description: Snyk connector for SCA and container security scanning
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  type: DockerRegistry
+  spec:
+    # Snyk integration uses API token via secrets, not a connector-level auth
+    # This connector is referenced in STO steps; actual auth is via step-level secret
+    dockerRegistryUrl: https://snyk.io
+    providerType: Other
+    auth:
+      type: UsernamePassword
+      spec:
+        username: _json_key
+        passwordRef: snyk_api_token
+    executeOnDelegate: false

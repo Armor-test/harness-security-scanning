@@ -1,0 +1,50 @@
+template:
+  name: Snyk Container Scan
+  identifier: snyk_container_scan_template
+  versionLabel: "1.0.0"
+  type: Step
+  projectIdentifier: <PROJECT_ID>
+  orgIdentifier: <ORG_ID>
+  tags:
+    scanner: snyk
+    type: container
+  spec:
+    type: Snyk
+    spec:
+      mode: orchestration
+      config: default
+      target:
+        type: container
+        detection: auto
+      advanced:
+        log:
+          level: info
+        fail_on_severity: <+step.template.variables.fail_severity>
+      auth:
+        access_token: <+secrets.getValue("snyk_api_token")>
+      image:
+        type: docker_v2
+        name: <+step.template.variables.image_name>
+        domain: <+step.template.variables.image_domain>
+        tag: <+step.template.variables.image_tag>
+    timeout: <+step.template.variables.timeout>
+  templateInputs:
+    - name: image_name
+      type: String
+      description: Full image name (e.g., armortest/myapp)
+    - name: image_tag
+      type: String
+      default: latest
+      description: Image tag to scan
+    - name: image_domain
+      type: String
+      default: docker.io
+      description: Registry domain
+    - name: fail_severity
+      type: String
+      default: high
+      description: Minimum severity to fail the step
+    - name: timeout
+      type: String
+      default: "10m"
+      description: Step timeout

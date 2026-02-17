@@ -1,0 +1,29 @@
+policySet:
+  name: Security Gate - Standard (Staging)
+  identifier: security_gate_standard
+  description: >
+    Enforced on staging pipeline runs.
+    Blocks on Critical vulnerabilities, warns on High severity.
+    Enforces scan completion and max vulnerability count.
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  status: Enforced
+  entity_type: Pipeline
+  action: onrun
+  policies:
+    - name: Block Critical Vulnerabilities
+      identifier: block_critical_vulns
+      severity: error
+      rego_path: policies/rego/block-critical-vulns.rego
+    - name: Warn on High Vulnerabilities
+      identifier: block_high_vulns
+      severity: warning
+      rego_path: policies/rego/block-high-vulns.rego
+    - name: Max Vulnerability Count
+      identifier: max_vuln_count
+      severity: warning
+      rego_path: policies/rego/max-vulnerability-count.rego
+    - name: Enforce Scan Completion
+      identifier: enforce_scan_completion
+      severity: error
+      rego_path: policies/rego/enforce-scan-completion.rego

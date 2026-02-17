@@ -1,0 +1,16 @@
+connector:
+  name: Harness Artifact Registry
+  identifier: harness_artifact_registry_connector
+  description: Harness native Artifact Registry connector (Docker-compatible)
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  type: DockerRegistry
+  spec:
+    dockerRegistryUrl: https://pkg.harness.io/v2/
+    providerType: Other
+    auth:
+      type: UsernamePassword
+      spec:
+        username: <+secrets.getValue("harness_ar_username")>
+        passwordRef: harness_ar_token
+    executeOnDelegate: false

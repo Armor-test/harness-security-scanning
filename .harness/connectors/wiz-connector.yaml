@@ -1,0 +1,18 @@
+connector:
+  name: Wiz
+  identifier: wiz_connector
+  description: Wiz connector for container and artifact security scanning
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  type: DockerRegistry
+  spec:
+    # Wiz integration uses client ID/secret via step-level secrets
+    # This connector serves as a reference entity for the Wiz STO step
+    dockerRegistryUrl: https://api.wiz.io
+    providerType: Other
+    auth:
+      type: UsernamePassword
+      spec:
+        username: <+secrets.getValue("wiz_client_id")>
+        passwordRef: wiz_client_secret
+    executeOnDelegate: false

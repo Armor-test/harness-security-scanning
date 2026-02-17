@@ -1,0 +1,67 @@
+repositories:
+  - name: api-service
+    url: https://github.com/Armor-test/api-service
+    provider: github
+    default_branch: main
+    language: nodejs
+    services:
+      - name: api
+        dockerfile: sample-app/api-service/Dockerfile
+        context: sample-app/api-service
+    scan_config:
+      fail_on_severity: high
+      scanners:
+        - trivy
+        - snyk_sca
+        - owasp_dependency_check
+        - snyk_container
+
+  - name: worker-service
+    url: https://github.com/Armor-test/worker-service
+    provider: github
+    default_branch: main
+    language: python
+    services:
+      - name: worker
+        dockerfile: sample-app/worker-service/Dockerfile
+        context: sample-app/worker-service
+    scan_config:
+      fail_on_severity: high
+      scanners:
+        - trivy
+        - snyk_sca
+        - owasp_dependency_check
+
+  - name: frontend-app
+    url: https://github.com/Armor-test/frontend-app
+    provider: github
+    default_branch: main
+    language: nodejs
+    services:
+      - name: frontend
+        dockerfile: Dockerfile
+        context: .
+    scan_config:
+      fail_on_severity: critical
+      scanners:
+        - trivy
+        - snyk_sca
+
+  - name: data-pipeline
+    url: https://github.com/Armor-test/data-pipeline
+    provider: github
+    default_branch: main
+    language: python
+    services:
+      - name: etl
+        dockerfile: Dockerfile.etl
+        context: .
+      - name: scheduler
+        dockerfile: Dockerfile.scheduler
+        context: .
+    scan_config:
+      fail_on_severity: high
+      scanners:
+        - trivy
+        - snyk_sca
+        - wiz

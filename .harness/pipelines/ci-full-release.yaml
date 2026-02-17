@@ -1,0 +1,465 @@
+pipeline:
+  name: CI Full Release Pipeline
+  identifier: ci_full_release
+  projectIdentifier: <+pipeline.variables.project_id>
+  orgIdentifier: <+pipeline.variables.org_id>
+  description: >
+    Full release pipeline with security scanning, manual approval gates,
+    and multi-registry push. Use for production releases.
+  tags:
+    security: "true"
+    type: "release"
+  properties:
+    ci:
+      codebase:
+        connectorRef: <+pipeline.variables.code_repo_connector>
+        repoName: <+pipeline.variables.repo_name>
+        build: <+input>
+  variables:
+    - name: project_id
+      type: String
+      value: <+input>
+    - name: org_id
+      type: String
+      value: <+input>
+    - name: code_repo_connector
+      type: String
+      value: <+input>
+    - name: repo_name
+      type: String
+      value: <+input>
+    - name: docker_connector
+      type: String
+      value: <+input>
+    - name: docker_repo
+      type: String
+      value: <+input>
+    - name: aws_connector
+      type: String
+      value: <+input>
+    - name: ecr_region
+      type: String
+      value: "us-east-1"
+    - name: ecr_account_id
+      type: String
+      value: <+input>
+    - name: ecr_image_name
+      type: String
+      value: <+input>
+    - name: gcp_connector
+      type: String
+      value: <+input>
+    - name: gar_host
+      type: String
+      value: "us-docker.pkg.dev"
+    - name: gar_project_id
+      type: String
+      value: <+input>
+    - name: gar_image_name
+      type: String
+      value: <+input>
+    - name: service_name
+      type: String
+      value: <+input>
+    - name: fail_on_severity
+      type: String
+      default: "high"
+      value: <+input>.allowedValues(critical,high,medium,low,none)
+    - name: image_tag
+      type: String
+      value: <+pipeline.sequenceId>
+    - name: approver_group
+      type: String
+      default: "security-team"
+      value: <+input>
+
+  stages:
+    # ================================================================
+    # STAGE 1: SCA Scanning
+    # ================================================================
+    - stage:
+        name: SCA Scanning
+        identifier: sca_scanning
+        type: SecurityTests
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - parallel:
+                  - step:
+                      type: Snyk
+                      name: Snyk SCA Scan
+                      identifier: snyk_sca_scan
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: repository
+                          detection: auto
+                        advanced:
+                          log:
+                            level: info
+                          args:
+                            cli: "--all-projects --detection-depth=4"
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        auth:
+                          access_token: <+secrets.getValue("snyk_api_token")>
+                      timeout: 10m
+
+                  - step:
+                      type: OWASPDependencyCheck
+                      name: OWASP Dependency Check
+                      identifier: owasp_dep_check
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: repository
+                          detection: auto
+                        advanced:
+                          log:
+                            level: info
+                          args:
+                            cli: "--disableAssembly"
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                      timeout: 15m
+
+    # ================================================================
+    # STAGE 2: Build Docker Images
+    # ================================================================
+    - stage:
+        name: Build Images
+        identifier: build_images
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - parallel:
+                  - step:
+                      type: BuildAndPushDockerRegistry
+                      name: Build API Service Image
+                      identifier: build_api_image
+                      spec:
+                        connectorRef: <+pipeline.variables.docker_connector>
+                        repo: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                        dockerfile: sample-app/api-service/Dockerfile
+                        context: sample-app/api-service
+                        caching: true
+                      timeout: 10m
+
+                  - step:
+                      type: BuildAndPushDockerRegistry
+                      name: Build Worker Service Image
+                      identifier: build_worker_image
+                      spec:
+                        connectorRef: <+pipeline.variables.docker_connector>
+                        repo: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-worker
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                        dockerfile: sample-app/worker-service/Dockerfile
+                        context: sample-app/worker-service
+                        caching: true
+                      timeout: 10m
+
+    # ================================================================
+    # STAGE 3: Container Security Scanning
+    # ================================================================
+    - stage:
+        name: Container Security Scanning
+        identifier: container_security_scanning
+        type: SecurityTests
+        spec:
+          cloneCodebase: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          sharedPaths:
+            - /var/run
+          execution:
+            steps:
+              - parallel:
+                  - step:
+                      type: AquaTrivy
+                      name: Trivy Scan API Image
+                      identifier: trivy_scan_api
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                          variant: <+pipeline.variables.image_tag>
+                        advanced:
+                          log:
+                            level: info
+                          args:
+                            cli: "--scanners vuln --severity CRITICAL,HIGH,MEDIUM"
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        privileged: true
+                        image:
+                          type: docker_v2
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                          domain: docker.io
+                          tag: <+pipeline.variables.image_tag>
+                        sbom:
+                          format: spdx-json
+                      timeout: 10m
+
+                  - step:
+                      type: AquaTrivy
+                      name: Trivy Scan Worker Image
+                      identifier: trivy_scan_worker
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-worker
+                          variant: <+pipeline.variables.image_tag>
+                        advanced:
+                          log:
+                            level: info
+                          args:
+                            cli: "--scanners vuln --severity CRITICAL,HIGH,MEDIUM"
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        privileged: true
+                        image:
+                          type: docker_v2
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-worker
+                          domain: docker.io
+                          tag: <+pipeline.variables.image_tag>
+                        sbom:
+                          format: spdx-json
+                      timeout: 10m
+
+              - parallel:
+                  - step:
+                      type: Snyk
+                      name: Snyk Container Scan API
+                      identifier: snyk_container_api
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          detection: auto
+                        advanced:
+                          log:
+                            level: info
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        auth:
+                          access_token: <+secrets.getValue("snyk_api_token")>
+                        image:
+                          type: docker_v2
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                          domain: docker.io
+                          tag: <+pipeline.variables.image_tag>
+                      timeout: 10m
+
+                  - step:
+                      type: Wiz
+                      name: Wiz Scan API Image
+                      identifier: wiz_scan_api
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          detection: auto
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                          variant: <+pipeline.variables.image_tag>
+                        advanced:
+                          log:
+                            level: info
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        auth:
+                          access_id: <+secrets.getValue("wiz_client_id")>
+                          access_token: <+secrets.getValue("wiz_client_secret")>
+                        image:
+                          type: docker_v2
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                          domain: docker.io
+                          tag: <+pipeline.variables.image_tag>
+                      timeout: 10m
+
+    # ================================================================
+    # STAGE 4: Security Approval Gate
+    # Manual approval from security team before production push
+    # ================================================================
+    - stage:
+        name: Security Approval Gate
+        identifier: security_approval_gate
+        type: Approval
+        spec:
+          execution:
+            steps:
+              - step:
+                  type: HarnessApproval
+                  name: Security Team Approval
+                  identifier: security_team_approval
+                  spec:
+                    approvalMessage: >
+                      Security scan results are available for review.
+                      Please review the STO dashboard before approving the release.
+                      Pipeline: <+pipeline.name>
+                      Image Tag: <+pipeline.variables.image_tag>
+                      Service: <+pipeline.variables.service_name>
+                    includePipelineExecutionHistory: true
+                    approvers:
+                      userGroups:
+                        - <+pipeline.variables.approver_group>
+                      minimumCount: 1
+                      disallowPipelineExecutor: true
+                    approverInputs:
+                      - name: risk_accepted
+                        defaultValue: "false"
+                  timeout: 24h
+
+    # ================================================================
+    # STAGE 5: Push to Production Registries
+    # ================================================================
+    - stage:
+        name: Push to Production Registries
+        identifier: push_to_registries
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - parallel:
+                  - step:
+                      type: BuildAndPushDockerRegistry
+                      name: Push API to Docker Hub
+                      identifier: push_api_docker_hub
+                      spec:
+                        connectorRef: <+pipeline.variables.docker_connector>
+                        repo: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                          - latest
+                        dockerfile: sample-app/api-service/Dockerfile
+                        context: sample-app/api-service
+
+                  - step:
+                      type: BuildAndPushECR
+                      name: Push API to ECR
+                      identifier: push_api_ecr
+                      spec:
+                        connectorRef: <+pipeline.variables.aws_connector>
+                        region: <+pipeline.variables.ecr_region>
+                        account: <+pipeline.variables.ecr_account_id>
+                        imageName: <+pipeline.variables.ecr_image_name>-api
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                          - latest
+                        dockerfile: sample-app/api-service/Dockerfile
+                        context: sample-app/api-service
+
+                  - step:
+                      type: BuildAndPushGAR
+                      name: Push API to GAR
+                      identifier: push_api_gar
+                      spec:
+                        connectorRef: <+pipeline.variables.gcp_connector>
+                        host: <+pipeline.variables.gar_host>
+                        projectID: <+pipeline.variables.gar_project_id>
+                        imageName: <+pipeline.variables.gar_image_name>-api
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                          - latest
+                        dockerfile: sample-app/api-service/Dockerfile
+                        context: sample-app/api-service
+
+                  - step:
+                      type: BuildAndPushDockerRegistry
+                      name: Push API to Harness AR
+                      identifier: push_api_harness_ar
+                      spec:
+                        connectorRef: harness_artifact_registry_connector
+                        repo: <+pipeline.variables.service_name>-api
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                          - latest
+                        dockerfile: sample-app/api-service/Dockerfile
+                        context: sample-app/api-service
+
+              - parallel:
+                  - step:
+                      type: BuildAndPushDockerRegistry
+                      name: Push Worker to Docker Hub
+                      identifier: push_worker_docker_hub
+                      spec:
+                        connectorRef: <+pipeline.variables.docker_connector>
+                        repo: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-worker
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                          - latest
+                        dockerfile: sample-app/worker-service/Dockerfile
+                        context: sample-app/worker-service
+
+                  - step:
+                      type: BuildAndPushECR
+                      name: Push Worker to ECR
+                      identifier: push_worker_ecr
+                      spec:
+                        connectorRef: <+pipeline.variables.aws_connector>
+                        region: <+pipeline.variables.ecr_region>
+                        account: <+pipeline.variables.ecr_account_id>
+                        imageName: <+pipeline.variables.ecr_image_name>-worker
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                          - latest
+                        dockerfile: sample-app/worker-service/Dockerfile
+                        context: sample-app/worker-service
+
+                  - step:
+                      type: BuildAndPushGAR
+                      name: Push Worker to GAR
+                      identifier: push_worker_gar
+                      spec:
+                        connectorRef: <+pipeline.variables.gcp_connector>
+                        host: <+pipeline.variables.gar_host>
+                        projectID: <+pipeline.variables.gar_project_id>
+                        imageName: <+pipeline.variables.gar_image_name>-worker
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                          - latest
+                        dockerfile: sample-app/worker-service/Dockerfile
+                        context: sample-app/worker-service
+
+                  - step:
+                      type: BuildAndPushDockerRegistry
+                      name: Push Worker to Harness AR
+                      identifier: push_worker_harness_ar
+                      spec:
+                        connectorRef: harness_artifact_registry_connector
+                        repo: <+pipeline.variables.service_name>-worker
+                        tags:
+                          - <+pipeline.variables.image_tag>
+                          - latest
+                        dockerfile: sample-app/worker-service/Dockerfile
+                        context: sample-app/worker-service

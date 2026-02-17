@@ -1,0 +1,51 @@
+template:
+  name: Security Gate Stage
+  identifier: security_gate_stage_template
+  versionLabel: "1.0.0"
+  type: Stage
+  projectIdentifier: <PROJECT_ID>
+  orgIdentifier: <ORG_ID>
+  description: >
+    Reusable approval gate stage for security review.
+    Requires manual approval from the specified user group before proceeding.
+  tags:
+    type: approval
+    security: "true"
+  spec:
+    type: Approval
+    spec:
+      execution:
+        steps:
+          - step:
+              type: HarnessApproval
+              name: Security Review Approval
+              identifier: security_review_approval
+              spec:
+                approvalMessage: <+stage.template.variables.approval_message>
+                includePipelineExecutionHistory: true
+                approvers:
+                  userGroups:
+                    - <+stage.template.variables.approver_group>
+                  minimumCount: <+stage.template.variables.min_approvers>
+                  disallowPipelineExecutor: true
+                approverInputs:
+                  - name: risk_accepted
+                    defaultValue: "false"
+              timeout: <+stage.template.variables.timeout>
+  templateInputs:
+    - name: approver_group
+      type: String
+      default: security-team
+      description: User group for approval
+    - name: min_approvers
+      type: Number
+      default: 1
+      description: Minimum number of approvals required
+    - name: approval_message
+      type: String
+      default: "Security scan complete. Review STO dashboard and approve to proceed."
+      description: Message shown to approvers
+    - name: timeout
+      type: String
+      default: "24h"
+      description: Approval timeout

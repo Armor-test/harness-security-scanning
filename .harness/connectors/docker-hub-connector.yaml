@@ -1,0 +1,16 @@
+connector:
+  name: Docker Hub
+  identifier: docker_hub_connector
+  description: Docker Hub registry connector for image push/pull
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  type: DockerRegistry
+  spec:
+    dockerRegistryUrl: https://registry.hub.docker.com/v2/
+    providerType: DockerHub
+    auth:
+      type: UsernamePassword
+      spec:
+        username: <+secrets.getValue("dockerhub_username")>
+        passwordRef: dockerhub_access_token
+    executeOnDelegate: false

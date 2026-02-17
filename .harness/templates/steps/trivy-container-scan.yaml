@@ -1,0 +1,58 @@
+template:
+  name: Trivy Container Scan
+  identifier: trivy_container_scan_template
+  versionLabel: "1.0.0"
+  type: Step
+  projectIdentifier: <PROJECT_ID>
+  orgIdentifier: <ORG_ID>
+  tags:
+    scanner: trivy
+    type: container
+  spec:
+    type: AquaTrivy
+    spec:
+      mode: orchestration
+      config: default
+      target:
+        type: container
+        name: <+step.template.variables.image_name>
+        variant: <+step.template.variables.image_tag>
+      advanced:
+        log:
+          level: info
+        args:
+          cli: <+step.template.variables.trivy_cli_args>
+        fail_on_severity: <+step.template.variables.fail_severity>
+      privileged: true
+      image:
+        type: docker_v2
+        name: <+step.template.variables.image_name>
+        domain: <+step.template.variables.image_domain>
+        tag: <+step.template.variables.image_tag>
+      sbom:
+        format: spdx-json
+    timeout: <+step.template.variables.timeout>
+  templateInputs:
+    - name: image_name
+      type: String
+      description: Full image name (e.g., armortest/myapp)
+    - name: image_tag
+      type: String
+      default: latest
+      description: Image tag to scan
+    - name: image_domain
+      type: String
+      default: docker.io
+      description: Registry domain
+    - name: trivy_cli_args
+      type: String
+      default: "--scanners vuln --severity CRITICAL,HIGH"
+      description: Additional Trivy CLI arguments
+    - name: fail_severity
+      type: String
+      default: high
+      description: Minimum severity to fail the step
+    - name: timeout
+      type: String
+      default: "10m"
+      description: Step timeout

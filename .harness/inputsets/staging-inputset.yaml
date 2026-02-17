@@ -1,0 +1,62 @@
+inputSet:
+  name: Staging Environment
+  identifier: staging_inputset
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  description: >
+    Staging environment input set.
+    Standard scanning enforcement: blocks on High+ severity.
+  pipeline:
+    identifier: ci_build_security_scan
+    variables:
+      - name: org_id
+        type: String
+        value: default
+      - name: project_id
+        type: String
+        value: <PROJECT_ID>
+      - name: code_repo_connector
+        type: String
+        value: github_code_connector
+      - name: repo_name
+        type: String
+        value: harness-security-scanning
+      - name: docker_connector
+        type: String
+        value: docker_hub_connector
+      - name: docker_repo
+        type: String
+        value: armortest
+      - name: service_name
+        type: String
+        value: sample-app
+      - name: fail_on_severity
+        type: String
+        value: "high"
+      - name: image_tag
+        type: String
+        value: staging-<+pipeline.sequenceId>
+      - name: aws_connector
+        type: String
+        value: aws_ecr_connector
+      - name: ecr_region
+        type: String
+        value: us-east-1
+      - name: ecr_account_id
+        type: String
+        value: "123456789012"
+      - name: ecr_image_name
+        type: String
+        value: sample-app
+      - name: gcp_connector
+        type: String
+        value: gcp_gar_connector
+      - name: gar_host
+        type: String
+        value: us-docker.pkg.dev
+      - name: gar_project_id
+        type: String
+        value: my-gcp-project
+      - name: gar_image_name
+        type: String
+        value: sample-app

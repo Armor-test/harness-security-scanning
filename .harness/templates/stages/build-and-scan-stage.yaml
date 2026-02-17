@@ -1,0 +1,83 @@
+template:
+  name: Build and Scan Stage
+  identifier: build_and_scan_stage_template
+  versionLabel: "1.0.0"
+  type: Stage
+  projectIdentifier: <PROJECT_ID>
+  orgIdentifier: <ORG_ID>
+  tags:
+    type: build-scan
+  spec:
+    type: CI
+    spec:
+      cloneCodebase: true
+      platform:
+        os: Linux
+        arch: Amd64
+      runtime:
+        type: Cloud
+        spec: {}
+      execution:
+        steps:
+          # Build the Docker image
+          - step:
+              type: BuildAndPushDockerRegistry
+              name: Build Image
+              identifier: build_image
+              spec:
+                connectorRef: <+stage.template.variables.docker_connector>
+                repo: <+stage.template.variables.image_name>
+                tags:
+                  - <+stage.template.variables.image_tag>
+                dockerfile: <+stage.template.variables.dockerfile_path>
+                context: <+stage.template.variables.build_context>
+                caching: true
+              timeout: 10m
+
+          # Run Trivy container scan on built image
+          - step:
+              type: AquaTrivy
+              name: Trivy Container Scan
+              identifier: trivy_scan
+              spec:
+                mode: orchestration
+                config: default
+                target:
+                  type: container
+                  name: <+stage.template.variables.image_name>
+                  variant: <+stage.template.variables.image_tag>
+                advanced:
+                  log:
+                    level: info
+                  args:
+                    cli: "--scanners vuln --severity CRITICAL,HIGH"
+                  fail_on_severity: <+stage.template.variables.fail_severity>
+                privileged: true
+                image:
+                  type: docker_v2
+                  name: <+stage.template.variables.image_name>
+                  domain: docker.io
+                  tag: <+stage.template.variables.image_tag>
+                sbom:
+                  format: spdx-json
+              timeout: 10m
+
+  templateInputs:
+    - name: docker_connector
+      type: String
+      description: Docker registry connector reference
+    - name: image_name
+      type: String
+      description: Full image name (e.g., armortest/myapp)
+    - name: image_tag
+      type: String
+      default: latest
+    - name: dockerfile_path
+      type: String
+      default: Dockerfile
+    - name: build_context
+      type: String
+      default: "."
+    - name: fail_severity
+      type: String
+      default: high

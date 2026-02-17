@@ -1,0 +1,15 @@
+connector:
+  name: AWS ECR
+  identifier: aws_ecr_connector
+  description: AWS connector for Elastic Container Registry image push
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  type: Aws
+  spec:
+    credential:
+      type: ManualConfig
+      spec:
+        accessKeyRef: aws_access_key_id
+        secretKeyRef: aws_secret_access_key
+    region: us-east-1
+    executeOnDelegate: false

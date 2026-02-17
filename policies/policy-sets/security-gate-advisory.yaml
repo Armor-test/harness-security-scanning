@@ -1,0 +1,25 @@
+policySet:
+  name: Security Gate - Advisory (Development)
+  identifier: security_gate_advisory
+  description: >
+    Advisory-only policy for development pipeline runs.
+    Logs warnings for all vulnerability findings but does not block execution.
+    Helps developers become aware of issues early without breaking their workflow.
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  status: Enforced
+  entity_type: Pipeline
+  action: onrun
+  policies:
+    - name: Advisory - Critical Vulnerabilities
+      identifier: block_critical_vulns
+      severity: warning
+      rego_path: policies/rego/block-critical-vulns.rego
+    - name: Advisory - High Vulnerabilities
+      identifier: block_high_vulns
+      severity: warning
+      rego_path: policies/rego/block-high-vulns.rego
+    - name: Advisory - Max Vulnerability Count
+      identifier: max_vuln_count
+      severity: warning
+      rego_path: policies/rego/max-vulnerability-count.rego

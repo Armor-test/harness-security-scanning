@@ -1,0 +1,39 @@
+template:
+  name: OWASP Dependency Check
+  identifier: owasp_dep_check_template
+  versionLabel: "1.0.0"
+  type: Step
+  projectIdentifier: <PROJECT_ID>
+  orgIdentifier: <ORG_ID>
+  tags:
+    scanner: owasp
+    type: sca
+  spec:
+    type: OWASPDependencyCheck
+    spec:
+      mode: orchestration
+      config: default
+      target:
+        type: repository
+        detection: auto
+      advanced:
+        log:
+          level: info
+        args:
+          cli: <+step.template.variables.owasp_cli_args>
+        fail_on_severity: <+step.template.variables.fail_severity>
+      imagePullPolicy: Always
+    timeout: <+step.template.variables.timeout>
+  templateInputs:
+    - name: owasp_cli_args
+      type: String
+      default: "--disableAssembly --disableYarnAudit"
+      description: Additional OWASP Dependency-Check CLI arguments
+    - name: fail_severity
+      type: String
+      default: high
+      description: Minimum severity to fail the step
+    - name: timeout
+      type: String
+      default: "15m"
+      description: Step timeout

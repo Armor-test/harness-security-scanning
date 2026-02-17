@@ -1,0 +1,13 @@
+connector:
+  name: GCP Artifact Registry
+  identifier: gcp_gar_connector
+  description: GCP connector for Google Artifact Registry image push
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  type: Gcp
+  spec:
+    credential:
+      type: ManualConfig
+      spec:
+        secretKeyRef: gcp_service_account_key
+    executeOnDelegate: false

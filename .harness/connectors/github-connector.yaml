@@ -1,0 +1,22 @@
+connector:
+  name: GitHub Code Repo
+  identifier: github_code_connector
+  description: GitHub connector for source code checkout
+  orgIdentifier: <ORG_ID>
+  projectIdentifier: <PROJECT_ID>
+  type: Github
+  spec:
+    url: https://github.com/Armor-test
+    type: Account
+    authentication:
+      type: Http
+      spec:
+        type: UsernameToken
+        spec:
+          username: <+secrets.getValue("github_username")>
+          tokenRef: github_pat_token
+    apiAccess:
+      type: Token
+      spec:
+        tokenRef: github_pat_token
+    executeOnDelegate: false

@@ -1,0 +1,224 @@
+pipeline:
+  name: CI Scan Only
+  identifier: ci_scan_only
+  projectIdentifier: <+pipeline.variables.project_id>
+  orgIdentifier: <+pipeline.variables.org_id>
+  description: >
+    Lightweight scan-only pipeline for scheduled/cron scans and PR checks.
+    Runs SCA and container security scans without building or pushing images.
+  tags:
+    security: "true"
+    type: "scan-only"
+  properties:
+    ci:
+      codebase:
+        connectorRef: <+pipeline.variables.code_repo_connector>
+        repoName: <+pipeline.variables.repo_name>
+        build: <+input>
+  variables:
+    - name: project_id
+      type: String
+      value: <+input>
+    - name: org_id
+      type: String
+      value: <+input>
+    - name: code_repo_connector
+      type: String
+      value: <+input>
+    - name: repo_name
+      type: String
+      value: <+input>
+    - name: docker_connector
+      type: String
+      value: <+input>
+    - name: docker_repo
+      type: String
+      value: <+input>
+    - name: service_name
+      type: String
+      value: <+input>
+    - name: fail_on_severity
+      type: String
+      default: "high"
+      value: <+input>.allowedValues(critical,high,medium,low,none)
+    - name: image_tag
+      type: String
+      description: Existing image tag to scan (must already be in registry)
+      value: <+input>
+
+  stages:
+    # ================================================================
+    # STAGE 1: SCA Scanning on Source Code
+    # ================================================================
+    - stage:
+        name: SCA Scanning
+        identifier: sca_scanning
+        type: SecurityTests
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Snyk
+                  name: Snyk SCA Scan
+                  identifier: snyk_sca_scan
+                  spec:
+                    mode: orchestration
+                    config: default
+                    target:
+                      type: repository
+                      detection: auto
+                    advanced:
+                      log:
+                        level: info
+                      args:
+                        cli: "--all-projects --detection-depth=4"
+                      fail_on_severity: <+pipeline.variables.fail_on_severity>
+                    auth:
+                      access_token: <+secrets.getValue("snyk_api_token")>
+                  timeout: 10m
+
+              - step:
+                  type: OWASPDependencyCheck
+                  name: OWASP Dependency Check
+                  identifier: owasp_dep_check
+                  spec:
+                    mode: orchestration
+                    config: default
+                    target:
+                      type: repository
+                      detection: auto
+                    advanced:
+                      log:
+                        level: info
+                      args:
+                        cli: "--disableAssembly --disableYarnAudit"
+                      fail_on_severity: <+pipeline.variables.fail_on_severity>
+                  timeout: 15m
+
+    # ================================================================
+    # STAGE 2: Container Security Scan on Existing Image
+    # ================================================================
+    - stage:
+        name: Container Security Scanning
+        identifier: container_security_scanning
+        type: SecurityTests
+        spec:
+          cloneCodebase: false
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          sharedPaths:
+            - /var/run
+          execution:
+            steps:
+              - parallel:
+                  - step:
+                      type: AquaTrivy
+                      name: Trivy Scan API Image
+                      identifier: trivy_scan_api
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                          variant: <+pipeline.variables.image_tag>
+                        advanced:
+                          log:
+                            level: info
+                          args:
+                            cli: "--scanners vuln --severity CRITICAL,HIGH"
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        privileged: true
+                        image:
+                          type: docker_v2
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                          domain: docker.io
+                          tag: <+pipeline.variables.image_tag>
+                        sbom:
+                          format: spdx-json
+                      timeout: 10m
+
+                  - step:
+                      type: AquaTrivy
+                      name: Trivy Scan Worker Image
+                      identifier: trivy_scan_worker
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-worker
+                          variant: <+pipeline.variables.image_tag>
+                        advanced:
+                          log:
+                            level: info
+                          args:
+                            cli: "--scanners vuln --severity CRITICAL,HIGH"
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        privileged: true
+                        image:
+                          type: docker_v2
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-worker
+                          domain: docker.io
+                          tag: <+pipeline.variables.image_tag>
+                        sbom:
+                          format: spdx-json
+                      timeout: 10m
+
+              - parallel:
+                  - step:
+                      type: Snyk
+                      name: Snyk Container Scan API
+                      identifier: snyk_container_api
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          detection: auto
+                        advanced:
+                          log:
+                            level: info
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        auth:
+                          access_token: <+secrets.getValue("snyk_api_token")>
+                        image:
+                          type: docker_v2
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-api
+                          domain: docker.io
+                          tag: <+pipeline.variables.image_tag>
+                      timeout: 10m
+
+                  - step:
+                      type: Snyk
+                      name: Snyk Container Scan Worker
+                      identifier: snyk_container_worker
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          detection: auto
+                        advanced:
+                          log:
+                            level: info
+                          fail_on_severity: <+pipeline.variables.fail_on_severity>
+                        auth:
+                          access_token: <+secrets.getValue("snyk_api_token")>
+                        image:
+                          type: docker_v2
+                          name: <+pipeline.variables.docker_repo>/<+pipeline.variables.service_name>-worker
+                          domain: docker.io
+                          tag: <+pipeline.variables.image_tag>
+                      timeout: 10m
